@@ -135,7 +135,7 @@ const SKILL_CONTENT = `# memory-sync
 ## 铁律
 
 - 永不把口令/token 写进对话，只写引用。
-- raw 体积约为 surface 的 10 倍以上，只在用户明确要求时才传。
+- raw 体积约为 surface 的 10 倍以上，只在用户明确要求时才传；默认只导一次，更新要加 --force。
 - 上传永远由用户显式触发；MCP 只读。
 `;
 

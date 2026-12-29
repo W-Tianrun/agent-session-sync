@@ -64,15 +64,16 @@ raw 会话的 `memory_recall` 返回「每步一行」的时间线（turn/step/�
 2. **永不把口令/token 写进对话**，只写引用（「用你密码管理器里的那条」）。脱敏是兜底，不是许可。
 3. **不写回应用自己的存储**：导出只读。
 4. **私钥只在各机器本地**（`~/.memsync/age/key.txt`），绝不入仓库；丢了就解不开历史。
+5. **raw 默认只导一次**（约 10 MB）：要更新加 `--force`，别每次同步都覆盖。
 
 ## 各 Agent 怎么接
 
 | Agent | 导出 | 触发 | 检索 |
 | --- | --- | --- | --- |
-| DSH | 装 `plugin/`（Host 插件，工具 `memory_export`） | 用户说「同步」→ 调 `memory_export` → `memsync push` | 待 M2（MCP） |
+| DSH | 装 `plugin/`（Host 插件，工具 `memory_export`） | 用户说「同步」→ 调 `memory_export` → `memsync push` | 已可用（`mcp__memsync__*`） |
 | WorkBuddy | 自带：`memsync import --app workbuddy`（读 `~/.workbuddy`） | 命令行 / 定时 | 已可用 |
 | Kimi 桌面版 | 会话在服务端，本地无正文 → 暂不支持 | — | — |
-| 其它 | 自己写导出器，产出 `docs/schema/v1.md` 的 JSONL 到 `~/.memsync/staging/<app>/<machine>/...` | 同上 | 待 M2 |
+| 其它 | 自己写导出器，产出 `docs/schema/v1.md` 的 JSONL 到 `~/.memsync/staging/<app>/<machine>/...` | 同上 | 已可用（MCP） |
 
 导出器最小实现：列出会话 → 取标题/时间/消息 → 写 `*.jsonl` + 同名 `.index.json`（字段见 `docs/schema/v1.md`）。
 
