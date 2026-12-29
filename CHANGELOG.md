@@ -2,6 +2,12 @@
 
 本文件记录两件事：**工具本身的版本变化**，以及**各 Agent 接入时做的适应性改动**（不同 Agent 的导出方式、触发时机、skill 元数据、路径差异等）。
 
+## [0.7.0] - 2026-12-29
+
+- `memsync push` 增加 `--force`；**raw 默认只导一次**：目标已存在且内容有变化时跳过并提示，避免每次同步都往 Git 历史里塞一个约 10 MB 的 blob
+- 新增 `memsync sync`：一条命令做「导出本机应用（workbuddy）→ 推送」
+- 实测：raw 保护生效（仓库没有新增 blob）；`sync --dry-run` 计划正确
+
 ## [0.6.0] - 2026-12-29
 
 - 新增 **WorkBuddy 导出器**：`memsync import --app workbuddy [--list | --session <id> | --all] [--visibility private|plain]`

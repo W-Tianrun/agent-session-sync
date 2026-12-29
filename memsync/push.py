@@ -341,6 +341,17 @@ def run(args) -> int:
                 skipped.append({"sid": sid, "mode": entry.get("mode"), "why": "未变化"})
                 continue
 
+            # raw 体积大（约 surface 的 10 倍），默认只导一次：已存在且内容有变化时不覆盖
+            if str(entry.get("mode")) == "raw" and target.is_file() and not getattr(args, "force", False):
+                skipped.append(
+                    {
+                        "sid": sid,
+                        "mode": "raw",
+                        "why": "raw 已存在（默认不覆盖；确需更新加 --force）",
+                    }
+                )
+                continue
+
             if cipher_target:
                 if not age:
                     raise ValueError("找不到 age 可执行文件（设 MEMSYNC_AGE）")

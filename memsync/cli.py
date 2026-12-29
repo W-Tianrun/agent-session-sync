@@ -224,6 +224,32 @@ def _cmd_import(args: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
+def _cmd_sync(args: argparse.Namespace) -> int:
+    """一键：先把本机应用导到 staging，再 push。"""
+    import_args = argparse.Namespace(
+        app="workbuddy",
+        session=None,
+        all=True,
+        list_sessions=False,
+        visibility=args.visibility,
+        root=None,
+        staging=args.staging,
+    )
+    code = _cmd_import(import_args)
+    if code != 0:
+        return code
+    push_args = argparse.Namespace(
+        repo=args.repo,
+        staging=args.staging,
+        dry_run=args.dry_run,
+        no_push=args.no_push,
+        only=None,
+        visibility=args.visibility,
+        force=args.force,
+    )
+    return push_mod.run(push_args)
+
+
 def _cmd_rebuild(args: argparse.Namespace) -> int:
     from . import digest as digest_mod
     from .push import _commit, _push, repo_root
@@ -297,6 +323,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p_push.add_argument("--dry-run", action="store_true", help="只显示计划，不写文件")
     p_push.add_argument("--no-push", action="store_true", help="只提交，不推送")
     p_push.add_argument("--only", help="只处理 sid 以此前缀开头的会话")
+    p_push.add_argument("--force", action="store_true", help="覆盖已存在的 raw（默认不覆盖）")
     p_push.add_argument("--visibility", choices=["private", "plain"], help="只处理指定可见性")
     p_push.set_defaults(func=_cmd_push)
 
@@ -313,6 +340,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p_import.add_argument("--root", help="应用数据目录（默认 ~/.workbuddy）")
     p_import.add_argument("--staging")
     p_import.set_defaults(func=_cmd_import)
+
+    p_sync = sub.add_parser("sync", help="一键：导出本机应用 + 推送")
+    p_sync.add_argument("--repo")
+    p_sync.add_argument("--staging")
+    p_sync.add_argument("--visibility", choices=["private", "plain"], default="private")
+    p_sync.add_argument("--dry-run", action="store_true")
+    p_sync.add_argument("--no-push", action="store_true")
+    p_sync.add_argument("--force", action="store_true", help="覆盖已存在的 raw")
+    p_sync.set_defaults(func=_cmd_sync)
 
     p_rebuild = sub.add_parser("rebuild", help="重建摘要分片与合并视图")
     p_rebuild.add_argument('--repo')

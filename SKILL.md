@@ -32,6 +32,7 @@ memsync push [--dry-run] [--no-push] [--only <sid前缀>] [--visibility private|
 memsync pull
 memsync rebuild [--commit] [--push]   # 重建摘要层
 memsync import --app workbuddy [--list|--all|--session <id>] [--visibility private|plain]
+memsync sync [--dry-run] [--no-push]   # 一条命令：导入 workbuddy + 推送
 memsync redact --dry-run <file>...      # 看会命中哪些规则（不改文件）
 memsync schema check <file>.jsonl       # 校验 v1 格式
 memsync hook pre-commit                 # 钩子入口（手动调用）
