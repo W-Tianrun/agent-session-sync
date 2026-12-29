@@ -1,0 +1,62 @@
+---
+name: agent-session-sync
+description: Export, redact, encrypt and sync agent session transcripts to a private Git repository, so other machines and other agents can recall earlier work. Use when the user asks to sync or archive a session, or to recall what was decided on another machine.
+---
+
+# agent-session-sync
+
+把会话记录变成**可跨机器、跨 Agent 检索的记忆**：导出为统一 JSONL → 脱敏 → 按 `visibility` 分流（加密或明文）→ 推到 Git 仓库 → 别处拉取检索。
+
+## 什么时候用
+
+- 用户说「同步这个会话」「上传会话」「把这次讨论存一下」
+- 用户说「上次那个问题怎么解决的」「在另一台机器上我们怎么弄的」
+- 需要把某个应用的会话交给别的 Agent 继续用
+
+## 核心概念
+
+| 概念 | 说明 |
+| --- | --- |
+| `sid` | `<app>/<machine>/<native_id>`，全局唯一，指针锚点 |
+| `mode` | `surface`（当前可见对话，默认）/ `raw`（完整事件日志，按需） |
+| `visibility` | `private`（默认，age 加密）/ `plain`（明文但已脱敏） |
+| 索引分片 | `data/index/shards/<machine>.jsonl`，一行一会话，不含正文 |
+
+## 命令
+
+工具装好后（`~/.memsync/bin/memsync.cmd`）：
+
+```
+memsync push [--dry-run] [--no-push] [--only <sid前缀>] [--visibility private|plain]
+memsync pull
+memsync redact --dry-run <file>...      # 看会命中哪些规则（不改文件）
+memsync schema check <file>.jsonl       # 校验 v1 格式
+memsync hook pre-commit                 # 钩子入口（手动调用）
+```
+
+- **推送前默认先 `--dry-run`**，确认要写的路径、字节数、脱敏命中。
+- `push` 会自动 `git add data/`、提交、推送；被拒会 `pull --rebase` 重试 3 次。
+- 提交时用 `--no-verify`：钩子要经 `sh`，在受限环境里跑不了；`push` 已在进程内做了等价校验（schema + 脱敏 + 解密回验）。
+
+## 铁律
+
+1. **默认 `private`。** 只有确认这条会话没碰过凭据、内网系统、客户资料，才用 `plain`。
+2. **永不把口令/token 写进对话**，只写引用（「用你密码管理器里的那条」）。脱敏是兜底，不是许可。
+3. **不写回应用自己的存储**：导出只读。
+4. **私钥只在各机器本地**（`~/.memsync/age/key.txt`），绝不入仓库；丢了就解不开历史。
+
+## 各 Agent 怎么接
+
+| Agent | 导出 | 触发 | 检索 |
+| --- | --- | --- | --- |
+| DSH | 装 `plugin/`（Host 插件，工具 `memory_export`） | 用户说「同步」→ 调 `memory_export` → `memsync push` | 待 M2（MCP） |
+| 其它 | 自己写导出器，产出 `docs/schema/v1.md` 的 JSONL 到 `~/.memsync/staging/<app>/<machine>/...` | 同上 | 待 M2 |
+
+导出器最小实现：列出会话 → 取标题/时间/消息 → 写 `*.jsonl` + 同名 `.index.json`（字段见 `docs/schema/v1.md`）。
+
+## 细节文档
+
+- `docs/schema/v1.md`：记录格式与不变量
+- `docs/age-install.md`：age 安装、密钥、多收件人
+- `CHANGELOG.md`：版本记录 + **各 Agent 的适应性改动**（接入时请补一行）
+- `README.md`：架构与安装

@@ -1,0 +1,6 @@
+* text=auto
+*.sh text eol=lf
+hooks/** text eol=lf
+*.jsonl text eol=lf
+*.mjs text eol=lf
+*.js text eol=lf

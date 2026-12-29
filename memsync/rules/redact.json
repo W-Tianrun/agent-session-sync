@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "note": "规则可增删；severity=block 会拦截提交，warn 只提示。替换串里的 \\1 是捕获组，不要写成 $1。",
+  "rules": [
+    {
+      "id": "url_credentials",
+      "pattern": "([A-Za-z][A-Za-z0-9+.-]*://)[^:/@\\s]{1,64}:[^/\\s]{1,128}@",
+      "replacement": "\\1***:***@",
+      "severity": "block",
+      "description": "URL 里内嵌的账号密码（代理地址最常见）"
+    },
+    {
+      "id": "private_key_block",
+      "pattern": "-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
+      "replacement": "[REDACTED PRIVATE KEY]",
+      "severity": "block",
+      "description": "PEM 私钥整块"
+    },
+    {
+      "id": "github_token",
+      "pattern": "\\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\\b",
+      "replacement": "[REDACTED_GITHUB_TOKEN]",
+      "severity": "block",
+      "description": "GitHub 令牌"
+    },
+    {
+      "id": "aws_access_key",
+      "pattern": "\\b(AKIA|ASIA)[0-9A-Z]{16}\\b",
+      "replacement": "[REDACTED_AWS_KEY]",
+      "severity": "block",
+      "description": "AWS access key id"
+    },
+    {
+      "id": "jwt",
+      "pattern": "\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{4,}\\b",
+      "replacement": "[REDACTED_JWT]",
+      "severity": "block",
+      "description": "JWT"
+    },
+    {
+      "id": "bearer_token",
+      "pattern": "(?i)\\bbearer\\s+[A-Za-z0-9._~+/=-]{16,}",
+      "replacement": "Bearer [REDACTED]",
+      "severity": "block",
+      "description": "Authorization: Bearer 令牌"
+    },
+    {
+      "id": "basic_auth_header",
+      "pattern": "(?i)(authorization:\\s*basic\\s+)[A-Za-z0-9+/=]{8,}",
+      "replacement": "\\1[REDACTED]",
+      "severity": "block",
+      "description": "Authorization: Basic 凭据"
+    },
+    {
+      "id": "private_key_marker",
+      "pattern": "(?i)(BEGIN (?:OPENSSH|RSA|EC|DSA|PGP) PRIVATE KEY)",
+      "replacement": "[REDACTED_KEY_MARKER]",
+      "severity": "block",
+      "description": "私钥头标记（兜底，日志里常只剩这一行）"
+    },
+    {
+      "id": "key_value_secret",
+      "pattern": "(?i)\\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|client[_-]?secret)\\b(\\s*[:=]\\s*)([\"']?)[^\\s\"',;]{6,}",
+      "replacement": "\\1\\2\\3[REDACTED]",
+      "severity": "warn",
+      "description": "键值形式的疑似密钥（弱规则，只告警）"
+    },
+    {
+      "id": "age_secret_key",
+      "pattern": "AGE-SECRET-KEY-(?:PQ-)?1[0-9A-Z]{20,}",
+      "replacement": "[REDACTED_AGE_KEY]",
+      "severity": "block",
+      "description": "age 私钥（含 PQ 前缀）"
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+{"v":1,"type":"session","sid":"bad","app":"dsh","machine":"m","native_id":"n","title":"t","created_at":"2026-12-26T00:00:00Z","updated_at":"2026-12-26T00:00:00Z","mode":"surface","counts":{"turns":1,"msgs":1,"tools":0},"sha256":"x"}
+{"v":1,"type":"msg","sid":"bad","turn":1,"seq":2,"ts":"2026-12-26T00:00:01Z","role":"user","text":"a"}
+{"v":1,"type":"msg","sid":"bad","turn":1,"seq":1,"ts":"2026-12-26T00:00:02Z","role":"user","text":"b"}
+{"v":1,"type":"weird","sid":"bad"}
+{"v":2,"type":"msg","sid":"bad","turn":1,"seq":3,"ts":"2026-12-26T00:00:03Z","role":"nobody","text":"c"}

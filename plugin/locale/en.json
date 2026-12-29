@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Memory export",
+    "description": "Exports DSH sessions as normalized JSONL into a local staging folder for the memsync pipeline. It writes local files only and never commits or pushes."
+  }
+}
