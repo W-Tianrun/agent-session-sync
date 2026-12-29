@@ -32,7 +32,7 @@ memsync push [--dry-run] [--no-push] [--only <sid前缀>] [--visibility private|
 memsync pull
 memsync rebuild [--commit] [--push]   # 重建摘要层
 memsync import --app workbuddy [--list|--all|--session <id>] [--visibility private|plain]
-memsync sync [--dry-run] [--no-push]   # 一条命令：导入 workbuddy + 推送
+memsync sync [--app workbuddy] [--dry-run] [--no-push]   # 不填 --app 时只推送
 memsync redact --dry-run <file>...      # 看会命中哪些规则（不改文件）
 memsync schema check <file>.jsonl       # 校验 v1 格式
 memsync hook pre-commit                 # 钩子入口（手动调用）
@@ -65,6 +65,7 @@ raw 会话的 `memory_recall` 返回「每步一行」的时间线（turn/step/�
 3. **不写回应用自己的存储**：导出只读。
 4. **私钥只在各机器本地**（`~/.memsync/age/key.txt`），绝不入仓库；丢了就解不开历史。
 5. **raw 默认只导一次**（约 10 MB）：要更新加 `--force`，别每次同步都覆盖。
+6. **只上传自己应用的会话**：DSH 只传 DSH，WorkBuddy 只传 WorkBuddy；跨应用导出必须由用户明确委托（「你替我把 X 传了」）。
 
 ## 各 Agent 怎么接
 

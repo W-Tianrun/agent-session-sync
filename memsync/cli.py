@@ -226,18 +226,22 @@ def _cmd_import(args: argparse.Namespace) -> int:
 
 def _cmd_sync(args: argparse.Namespace) -> int:
     """一键：先把本机应用导到 staging，再 push。"""
-    import_args = argparse.Namespace(
-        app="workbuddy",
-        session=None,
-        all=True,
-        list_sessions=False,
-        visibility=args.visibility,
-        root=None,
-        staging=args.staging,
-    )
-    code = _cmd_import(import_args)
-    if code != 0:
-        return code
+    # 只在显式指定应用时才导入：每个应用上传自己的记录，不代传
+    if args.app:
+        import_args = argparse.Namespace(
+            app=args.app,
+            session=None,
+            all=True,
+            list_sessions=False,
+            visibility=args.visibility,
+            root=None,
+            staging=args.staging,
+        )
+        code = _cmd_import(import_args)
+        if code != 0:
+            return code
+    else:
+        print("  只推送（未指定 --app，不导入任何应用）")
     push_args = argparse.Namespace(
         repo=args.repo,
         staging=args.staging,
@@ -342,6 +346,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p_import.set_defaults(func=_cmd_import)
 
     p_sync = sub.add_parser("sync", help="一键：导出本机应用 + 推送")
+    p_sync.add_argument("--app", choices=["workbuddy"], help="要导入的应用；不填则只推送")
     p_sync.add_argument("--repo")
     p_sync.add_argument("--staging")
     p_sync.add_argument("--visibility", choices=["private", "plain"], default="private")
