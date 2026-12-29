@@ -5,7 +5,8 @@
 param(
     [string]$ToolDir = '',
     [string]$DataRepo = '',
-    [switch]$InstallHook
+    [switch]$InstallHook,
+    [switch]$InstallMcpBundle
 )
 
 $ErrorActionPreference = 'Stop'
@@ -21,7 +22,7 @@ Write-Host ('python = ' + $python.Source)
 New-Item -ItemType Directory -Force -Path $ToolDir | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $env:USERPROFILE '.memsync\bin') | Out-Null
 
-foreach ($item in 'memsync', 'memsync.py', 'memsync_hook.py', 'plugin', 'hooks', 'docs', 'tests') {
+foreach ($item in 'memsync', 'memsync.py', 'memsync_hook.py', 'mcp_server.py', 'mcp-bundle', 'plugin', 'hooks', 'docs', 'tests') {
     $src = Join-Path $source $item
     if (Test-Path -LiteralPath $src) {
         Copy-Item -LiteralPath $src -Destination $ToolDir -Recurse -Force
@@ -54,8 +55,26 @@ if ($DataRepo) {
     }
 }
 
+if ($InstallMcpBundle) {
+    $bundleSrc = Join-Path $source 'mcp-bundle'
+    $bundleDst = Join-Path $env:USERPROFILE '.memsync\dsh-bundle\memsync-mcp'
+    New-Item -ItemType Directory -Force -Path $bundleDst | Out-Null
+    Copy-Item -Path (Join-Path $bundleSrc '*') -Destination $bundleDst -Recurse -Force
+    $templatePath = Join-Path $bundleDst 'cordis.patch.yml.template'
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    $template = [System.IO.File]::ReadAllText($templatePath, $utf8)
+    $pythonPath = ((Get-Command python.exe).Source).Replace('\', '/')
+    $serverPath = (Join-Path $ToolDir 'mcp_server.py').Replace('\', '/')
+    $patch = $template.Replace('__PYTHON__', $pythonPath).Replace('__MCP_SERVER__', $serverPath)
+    [System.IO.File]::WriteAllText((Join-Path $bundleDst 'cordis.patch.yml'), $patch, $utf8)
+    Remove-Item -LiteralPath $templatePath -Force
+    Write-Host ('MCP bundle ready: ' + $bundleDst)
+    Write-Host '  DSH: Plugins -> Add plugin -> pick that folder, or plugin_manager install_bundle'
+}
+
 Write-Host ''
 Write-Host 'Next:'
+
 Write-Host '  1. install age and create a key (see docs/age-install.md)'
 Write-Host '  2. register this machine public key in data/machines.json'
 Write-Host '  3. DSH: Plugins -> Add plugin -> pick the plugin/ folder (memory_export)'

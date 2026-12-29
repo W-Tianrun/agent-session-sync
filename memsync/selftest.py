@@ -15,6 +15,68 @@ def _check(condition: bool, message: str) -> None:
         raise AssertionError(message)
 
 
+def _mcp_checks() -> str:
+    """用临时仓库验证 MCP 的检索函数与协议外壳。"""
+    import json as _json
+    import tempfile
+
+    from . import mcp_server
+
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp)
+        folder = repo / "data" / "demo-pc-dsh"
+        (folder / "sessions" / "2026" / "12").mkdir(parents=True)
+        rel = "data/demo-pc-dsh/sessions/2026/12/s1.surface.plain.jsonl"
+        header = {
+            "v": 1, "type": "session", "sid": "dsh/demo-pc/s1", "app": "dsh",
+            "machine": "demo-pc", "native_id": "s1", "title": "代理证书排查",
+            "created_at": "2026-12-01T00:00:00Z", "updated_at": "2026-12-02T00:00:00Z",
+            "mode": "surface", "visibility": "plain", "cwd": None, "parent_sid": None,
+            "counts": {"turns": 2, "msgs": 3, "tools": 0}, "topics": ["proxy"],
+            "files": [], "redactions": [], "sha256": "x",
+        }
+        rows = [
+            header,
+            {"v": 1, "type": "msg", "sid": "dsh/demo-pc/s1", "turn": 1, "seq": 1,
+             "ts": "2026-12-01T00:00:01Z", "role": "user", "text": "代理证书怎么修的"},
+            {"v": 1, "type": "msg", "sid": "dsh/demo-pc/s1", "turn": 1, "seq": 2,
+             "ts": "2026-12-01T00:00:02Z", "role": "assistant", "text": "换成 SSH over 443"},
+            {"v": 1, "type": "msg", "sid": "dsh/demo-pc/s1", "turn": 2, "seq": 3,
+             "ts": "2026-12-01T00:00:03Z", "role": "user", "text": "还有别的吗"},
+        ]
+        (repo / rel).write_text("\n".join(_json.dumps(r, ensure_ascii=False) for r in rows) + "\n",
+                                encoding="utf-8")
+        index = {
+            "sid": "dsh/demo-pc/s1", "app": "dsh", "machine": "demo-pc", "title": "代理证书排查",
+            "created_at": "2026-12-01T00:00:00Z", "updated_at": "2026-12-02T00:00:00Z",
+            "mode": "surface", "visibility": "plain", "counts": {"turns": 2, "msgs": 3, "tools": 0},
+            "topics": ["proxy"], "path": rel, "bytes": 1, "sha256": "x",
+        }
+        (folder / "index.jsonl").write_text(_json.dumps(index, ensure_ascii=False) + "\n", encoding="utf-8")
+
+        hits = mcp_server.search(repo, "代理")
+        _check(len(hits) == 1 and hits[0]["sid"] == "dsh/demo-pc/s1", "search 未命中")
+        _check(len(mcp_server.search(repo, "proxy")) == 1, "search 未按 topics 命中")
+        _check(mcp_server.search(repo, "不存在") == [], "search 命中过多")
+
+        got = mcp_server.recall(repo, "dsh/demo-pc/s1", turn=1, window=0)
+        _check("代理证书怎么修的" in got["text"] and "SSH over 443" in got["text"], "recall 缺消息")
+        _check("还有别的吗" not in got["text"], "recall 窗口越界")
+        _check(got["pointer"].endswith("#turn1-1"), "recall 指针不对")
+
+        info = mcp_server.status(repo)
+        _check(info["sessions"] == 1, "status 会话数不对")
+
+        init = mcp_server.handle({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                                  "params": {"protocolVersion": "2025-06-18"}})
+        _check(init["result"]["capabilities"]["tools"] == {}, "initialize 能力不对")
+        listing = mcp_server.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+        names = sorted(tool["name"] for tool in listing["result"]["tools"])
+        _check(names == ["memory_recall", "memory_search", "memory_status"], "工具清单不对：%s" % names)
+
+    return "MCP：search/recall/status + 协议外壳 OK"
+
+
 def main() -> int:
     rules = load_rules()
 
@@ -55,9 +117,11 @@ def main() -> int:
     plain = "普通文本：git、Docker、代理池，都不该被改动。"
     _check(redact_text(plain, rules)[0] == plain, "普通文本被误改")
 
+    mcp_summary = _mcp_checks()
+
     print(
-        "selftest OK：%d 条规则；命中 %s；非法样例报错 %d 条"
-        % (len(rules), sorted(rule_ids), len(bad_errors))
+        "selftest OK：%d 条规则；命中 %s；非法样例报错 %d 条；%s"
+        % (len(rules), sorted(rule_ids), len(bad_errors), mcp_summary)
     )
     return 0
 

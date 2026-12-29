@@ -38,6 +38,19 @@ memsync hook pre-commit                 # 钩子入口（手动调用）
 - `push` 会自动 `git add data/`、提交、推送；被拒会 `pull --rebase` 重试 3 次。
 - 提交时用 `--no-verify`：钩子要经 `sh`，在受限环境里跑不了；`push` 已在进程内做了等价校验（schema + 脱敏 + 解密回验）。
 
+## 检索（MCP）
+
+`memsync mcp` 以 stdio 跑一个**只读** MCP server，暴露三个工具：
+
+- `memory_search(query, app?, machine?, since?, until?, limit?)` —— 只读索引，返回候选会话 + 指针
+- `memory_recall(sid, turn?, window?, max_chars?)` —— 按需解密，返回 turn ± window 的消息
+- `memory_status()` —— 会话数、最后提交、是否落后上游
+
+DSH：`install.ps1 -InstallMcpBundle` 生成带真实路径的 `mcp-bundle` patch，装进 profile 后工具名是 `mcp__memsync__memory_search` 这种。
+其他 Agent：在各自的 MCP 配置里加一条 stdio server，命令为 `python <tool>/mcp_server.py`。
+
+写操作（push）刻意**不**暴露给 MCP：上传永远是显式的人工动作。
+
 ## 铁律
 
 1. **默认 `private`。** 只有确认这条会话没碰过凭据、内网系统、客户资料，才用 `plain`。

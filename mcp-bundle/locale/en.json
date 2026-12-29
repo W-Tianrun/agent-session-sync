@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Session memory (MCP)",
+    "description": "Exposes read-only memory_search, memory_recall and memory_status over MCP, so this profile's agents can look up sessions synced from other machines and agents."
+  }
+}

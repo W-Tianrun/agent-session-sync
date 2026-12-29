@@ -1,0 +1,371 @@
+"""最小 MCP server（stdio，只读检索）。
+
+协议：JSON-RPC 2.0，一行一个 JSON（MCP 的 stdio 传输）。
+能力：tools/list、tools/call、initialize、ping。
+
+三个工具：
+- memory_search：只读索引（标题/主题/时间），返回候选会话 + 指针
+- memory_recall：按 sid 取正文（需要就解密），返回指定 turn ±window 的消息
+- memory_status：仓库/索引/同步状态
+
+不依赖第三方包；不提供写操作（push 仍由人显式触发）。
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+from . import __version__
+from .push import age_binary, age_key, repo_root
+
+PROTOCOL_VERSION = "2025-06-18"
+SUPPORTED_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
+
+MAX_RECALL_CHARS = 2000
+MAX_RECALL_WINDOW = 5
+
+
+# ---------- 索引 ----------
+
+
+def _shards(repo: Path) -> List[Path]:
+    return sorted((repo / "data").glob("*/index.jsonl"))
+
+
+def load_index(repo: Path) -> List[Dict[str, Any]]:
+    rows: List[Dict[str, Any]] = []
+    for shard in _shards(repo):
+        for line in shard.read_text(encoding="utf-8-sig").split("\n"):
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            row["_shard"] = str(shard.relative_to(repo))
+            rows.append(row)
+    return rows
+
+
+def _haystack(row: Dict[str, Any]) -> str:
+    parts = [str(row.get("title") or ""), str(row.get("sid") or "")]
+    parts.extend(str(topic) for topic in (row.get("topics") or []))
+    return " ".join(parts).lower()
+
+
+def search(
+    repo: Path,
+    query: str = "",
+    app: Optional[str] = None,
+    machine: Optional[str] = None,
+    since: Optional[str] = None,
+    until: Optional[str] = None,
+    limit: int = 10,
+) -> List[Dict[str, Any]]:
+    needle = (query or "").strip().lower()
+    tokens = [token for token in needle.split() if token]
+    scored: List[Tuple[int, Dict[str, Any]]] = []
+    for row in load_index(repo):
+        if app and str(row.get("app")) != app:
+            continue
+        if machine and str(row.get("machine")) != machine:
+            continue
+        stamp = str(row.get("updated_at") or row.get("created_at") or "")
+        if since and stamp < since:
+            continue
+        if until and stamp > until:
+            continue
+        if needle:
+            hay = _haystack(row)
+            score = 10 if needle in hay else 0
+            score += sum(1 for token in tokens if token in hay)
+            if score == 0:
+                continue
+        else:
+            score = 0
+        scored.append((score, row))
+    scored.sort(key=lambda item: (item[0], str(item[1].get("updated_at") or "")), reverse=True)
+    out = []
+    for score, row in scored[: max(1, min(int(limit), 50))]:
+        out.append(
+            {
+                "sid": row.get("sid"),
+                "app": row.get("app"),
+                "machine": row.get("machine"),
+                "title": row.get("title"),
+                "mode": row.get("mode"),
+                "visibility": row.get("visibility"),
+                "updated_at": row.get("updated_at"),
+                "counts": row.get("counts"),
+                "pointer": "%s#turn1" % row.get("path"),
+                "score": score,
+            }
+        )
+    return out
+
+
+# ---------- 正文 ----------
+
+
+def _read_body(repo: Path, row: Dict[str, Any]) -> str:
+    rel = str(row.get("path") or "")
+    path = repo / rel
+    if not path.is_file():
+        raise ValueError("正文文件不存在：%s（先 memsync pull？）" % rel)
+    if str(row.get("visibility")) == "plain" or path.name.endswith(".plain.jsonl"):
+        return path.read_text(encoding="utf-8-sig")
+    age = age_binary()
+    key = age_key()
+    if not age or not key:
+        raise ValueError("缺少 age 可执行文件或私钥，无法解密：%s" % rel)
+    proc = subprocess.run(
+        [age, "-d", "-i", str(key), str(path)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if proc.returncode != 0:
+        raise ValueError(proc.stderr.strip() or "解密失败")
+    return proc.stdout
+
+
+def _trim(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    return text[:limit] + "…[truncated %d chars]" % (len(text) - limit)
+
+
+def recall(
+    repo: Path,
+    sid: str,
+    turn: Optional[int] = None,
+    window: int = 1,
+    max_chars: int = MAX_RECALL_CHARS,
+) -> Dict[str, Any]:
+    row = next((item for item in load_index(repo) if item.get("sid") == sid), None)
+    if row is None:
+        raise ValueError("索引里找不到 sid：%s（先 memsync pull？）" % sid)
+    if str(row.get("mode")) == "raw":
+        raise ValueError("该会话是 raw 事件流，不适合按 turn 抽取；请直接解密读取文件")
+
+    records = [json.loads(line) for line in _read_body(repo, row).split("\n") if line.strip()]
+    header, payload = records[0], records[1:]
+    user_turns = sorted({int(r.get("turn") or 0) for r in payload if r.get("role") == "user"})
+    if turn is None:
+        turn = user_turns[-1] if user_turns else 1
+    turn = int(turn)
+    window = max(0, min(int(window), MAX_RECALL_WINDOW))
+    low, high = turn - window, turn + window
+
+    lines: List[str] = []
+    picked = [r for r in payload if low <= int(r.get("turn") or 0) <= high]
+    for record in picked:
+        if record.get("type") == "msg":
+            role = record.get("role")
+            lines.append("[%s] %s" % (role, _trim(str(record.get("text") or ""), max_chars)))
+        elif record.get("type") == "tool":
+            body = _trim(str(record.get("result") or record.get("args") or ""), max_chars)
+            lines.append("[tool:%s] %s" % (record.get("name"), body))
+
+    return {
+        "sid": sid,
+        "title": row.get("title"),
+        "turn": turn,
+        "window": window,
+        "turns": {
+            "count": len(user_turns),
+            "first": user_turns[0] if user_turns else None,
+            "last": user_turns[-1] if user_turns else None,
+        },
+        "pointer": "%s#turn%d-%d" % (row.get("path"), low, high),
+        "text": "\n".join(lines) if lines else "（该窗口内没有可见消息）",
+    }
+
+
+# ---------- 状态 ----------
+
+
+def _git(repo: Path, *args: str) -> Optional[str]:
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo), *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except OSError:
+        return None
+    if proc.returncode != 0:
+        return None
+    return proc.stdout.strip()
+
+
+def status(repo: Path) -> Dict[str, Any]:
+    rows = load_index(repo)
+    per_machine: Dict[str, int] = {}
+    for row in rows:
+        key = "%s-%s" % (row.get("machine"), row.get("app"))
+        per_machine[key] = per_machine.get(key, 0) + 1
+    behind = _git(repo, "rev-list", "--count", "HEAD..@{u}")
+    return {
+        "repo": str(repo),
+        "sessions": len(rows),
+        "per_folder": per_machine,
+        "last_commit": _git(repo, "log", "-1", "--format=%h %cI %s"),
+        "dirty": bool(_git(repo, "status", "--porcelain")),
+        "behind_upstream": int(behind) if behind and behind.isdigit() else None,
+    }
+
+
+# ---------- MCP 协议 ----------
+
+
+def tool_definitions() -> List[Dict[str, Any]]:
+    return [
+        {
+            "name": "memory_search",
+            "description": (
+                "Search the synced session index across machines and agents: titles, topics and times. "
+                "Returns candidate sessions with a sid and a pointer to the transcript. "
+                "It reads only the plaintext index; call memory_recall to read messages."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "Keywords; empty lists recent sessions."},
+                    "app": {"type": "string", "description": "Filter by app id, e.g. dsh."},
+                    "machine": {"type": "string", "description": "Filter by machine id."},
+                    "since": {"type": "string", "description": "Inclusive ISO date lower bound on updated_at."},
+                    "until": {"type": "string", "description": "Inclusive ISO date upper bound on updated_at."},
+                    "limit": {"type": "integer", "default": 10, "minimum": 1, "maximum": 50},
+                },
+                "additionalProperties": False,
+            },
+        },
+        {
+            "name": "memory_recall",
+            "description": (
+                "Read one session around a turn: decrypt if needed and return the visible messages of "
+                "turns [turn-window, turn+window], each trimmed. Returns a pointer like path#turn3-5. "
+                "It never returns the whole transcript; widen window or read the file for more."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "sid": {"type": "string", "description": "Session id from memory_search."},
+                    "turn": {"type": "integer", "description": "Anchor turn; defaults to the last user turn."},
+                    "window": {"type": "integer", "default": 1, "minimum": 0, "maximum": 5},
+                    "max_chars": {"type": "integer", "default": 2000, "minimum": 200, "maximum": 8000},
+                },
+                "required": ["sid"],
+                "additionalProperties": False,
+            },
+        },
+        {
+            "name": "memory_status",
+            "description": (
+                "Report how much is synced: session count per machine-agent folder, the last commit, "
+                "whether the working tree is dirty, and how many commits behind upstream."
+            ),
+            "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+    ]
+
+
+def _call_tool(name: str, args: Dict[str, Any]) -> str:
+    repo = repo_root(None)
+    if name == "memory_search":
+        return json.dumps(search(repo, **args), ensure_ascii=False, indent=1)
+    if name == "memory_recall":
+        return json.dumps(recall(repo, **args), ensure_ascii=False, indent=1)
+    if name == "memory_status":
+        return json.dumps(status(repo), ensure_ascii=False, indent=1)
+    raise ValueError("未知工具：%s" % name)
+
+
+def handle(message: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    method = message.get("method")
+    request_id = message.get("id")
+
+    if method == "initialize":
+        requested = ((message.get("params") or {}).get("protocolVersion") or "")
+        version = requested if requested in SUPPORTED_VERSIONS else PROTOCOL_VERSION
+        return {
+            "jsonrpc": "2.0",
+            "id": request_id,
+            "result": {
+                "protocolVersion": version,
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "memsync", "version": __version__},
+            },
+        }
+
+    if method == "ping":
+        return {"jsonrpc": "2.0", "id": request_id, "result": {}}
+
+    if method == "tools/list":
+        return {"jsonrpc": "2.0", "id": request_id, "result": {"tools": tool_definitions()}}
+
+    if method == "tools/call":
+        params = message.get("params") or {}
+        name = str(params.get("name") or "")
+        args = params.get("arguments") or {}
+        try:
+            text = _call_tool(name, args)
+            return {
+                "jsonrpc": "2.0",
+                "id": request_id,
+                "result": {"content": [{"type": "text", "text": text}], "isError": False},
+            }
+        except Exception as exc:  # 工具失败返回 isError，不炸掉连接
+            return {
+                "jsonrpc": "2.0",
+                "id": request_id,
+                "result": {"content": [{"type": "text", "text": str(exc)}], "isError": True},
+            }
+
+    if isinstance(method, str) and method.startswith("notifications/"):
+        return None
+
+    if method is None:
+        return None
+
+    return {
+        "jsonrpc": "2.0",
+        "id": request_id,
+        "error": {"code": -32601, "message": "method not found: %s" % method},
+    }
+
+
+def _write(payload: Dict[str, Any]) -> None:
+    sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    # MCP 的 stdio 传输规定 UTF-8；Windows 的管道默认可能是 GBK，必须显式设置。
+    for stream in (sys.stdin, sys.stdout):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+    for raw in sys.stdin:
+        line = raw.strip()
+        if not line:
+            continue
+        try:
+            message = json.loads(line)
+        except ValueError:
+            _write({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}})
+            continue
+        response = handle(message)
+        if response is not None:
+            _write(response)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

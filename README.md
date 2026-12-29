@@ -45,11 +45,22 @@ Python 3.9+，无第三方依赖；JS 只用于 DSH 插件（`plugin/`）。
 ```
 memsync/          核心 CLI：redact / schema / push / pull / hook
   rules/redact.json   脱敏规则（可改，无需动代码）
+mcp_server.py     MCP server 入口（只读检索：search / recall / status）
 plugin/           DSH Host 插件：memory_export（sessionQuery → JSONL）
 hooks/pre-commit  提交闸门（拒绝明文正文 / 高危密钥 / 超大文件）
 docs/             schema v1、age 安装
 tests/            夹具与自检（python -m memsync.selftest）
 ```
+
+## 检索
+
+`memsync mcp` 启动一个只读 MCP server（stdio）：
+
+- `memory_search` 只读索引（标题/主题/时间），**不解密**
+- `memory_recall` 按需解密单个会话，只返回 turn ± window 的消息
+- `memory_status` 同步状态
+
+DSH 用 `mcp-bundle/` 接入（`install.ps1 -InstallMcpBundle` 生成真实路径的 patch）；其他 Agent 在各自的 MCP 配置里指向 `mcp_server.py`。
 
 ## 设计要点
 

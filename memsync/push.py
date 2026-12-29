@@ -140,6 +140,8 @@ def _encrypt(age: str, recipients_file: str, plaintext: str, target: Path) -> No
             [age, "-R", recipients_file, "-o", str(target), temp],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
         )
         if proc.returncode != 0:
             raise RuntimeError(proc.stderr.strip() or "age 加密失败")
@@ -159,6 +161,8 @@ def _verify_cipher(age: str, key: Path, cipher: Path, expected: bytes) -> Option
             [age, "-d", "-i", str(key), "-o", temp, str(cipher)],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
         )
         if proc.returncode != 0:
             return proc.stderr.strip() or "age 解密失败"
@@ -209,7 +213,13 @@ def _write_shard(path: Path, rows: Dict[Tuple[str, str, str], Dict[str, Any]]) -
 
 
 def git(repo: Path, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+    return subprocess.run(
+        ["git", "-C", str(repo), *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
 
 
 def _commit(repo: Path, message: str) -> bool:

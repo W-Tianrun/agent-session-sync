@@ -2,6 +2,14 @@
 
 本文件记录两件事：**工具本身的版本变化**，以及**各 Agent 接入时做的适应性改动**（不同 Agent 的导出方式、触发时机、skill 元数据、路径差异等）。
 
+## [0.3.0] - 2026-12-29
+
+- 新增只读 MCP server（`memsync mcp` / `mcp_server.py`）：`memory_search`、`memory_recall`、`memory_status`
+- 新增 `mcp-bundle/`（DSH 配置型 bundle）；`install.ps1 -InstallMcpBundle` 生成带真实路径的 `cordis.patch.yml`
+- 修复：Windows 下用系统编码（GBK）解码子进程输出，导致解密正文损坏；所有子进程调用改为显式 UTF-8
+- 修复：MCP stdio 读写显式 UTF-8，否则中文标题/路径乱码
+- `memory_recall` 的 `turns` 改为紧凑结构（count/first/last），避免把几十个 turn 号塞进上下文
+
 ## [0.2.0] - 2026-12-29
 
 **破坏性变更：内容目录改为 `<machine>-<app>/`。**
@@ -32,6 +40,7 @@
 | 2026-12-29 | DSH | `push` 提交用 `--no-verify`，改为进程内校验（schema + 脱敏 + 解密回验） | git 钩子需经 `sh` 启动，受限沙箱里不可用 |
 | 2026-12-29 | DSH | `machine` 取 `os.hostname()` 归一化（形如 `demo-pc`） | 便于按机器分片与过滤 |
 | 2026-12-29 | DSH | 内容目录改为 `<machine>-<app>/`（D24），索引与本机正文同目录 | 用户要求按机器-应用分文件夹；索引天然跟着作者走 |
+| 2026-12-29 | DSH | 接入 MCP：`mcp-bundle/` 生成 `@deepseek-ai/dsh-mcp-client` 行（stdio），工具名 `mcp__memsync__*` | DSH 用配置型 bundle 接 MCP；其他 Agent 用各自的 MCP 配置指向同一个 `mcp_server.py` |
 | — | Kimi | 待接入 | 需要确认会话是否落盘、格式、是否支持 MCP |
 | — | WorkBuddy | 待接入 | 同上 |
 | — | 其它 | 待接入 | 至少实现：读会话 → 写 `docs/schema/v1.md` 的 JSONL + `.index.json` |

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "会话记忆检索（MCP）",
+    "description": "通过 MCP 暴露只读的 memory_search / memory_recall / memory_status，让本机各个 Agent 能检索从其它机器、其它应用同步来的会话。"
+  }
+}

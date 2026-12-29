@@ -82,6 +82,8 @@ def _staged_files() -> List[str]:
             ["git", "diff", "--cached", "--name-only", "--diff-filter=ACM"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
         )
     except OSError:
         return []
@@ -170,6 +172,12 @@ def _cmd_hook(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_mcp(_args: argparse.Namespace) -> int:
+    from .mcp_server import main as mcp_main
+
+    return mcp_main()
+
+
 def _cmd_push(args: argparse.Namespace) -> int:
     return push_mod.run(args)
 
@@ -214,6 +222,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p_pull = sub.add_parser("pull", help="从远端拉取并变基")
     p_pull.add_argument("--repo")
     p_pull.set_defaults(func=_cmd_pull)
+
+    p_mcp = sub.add_parser("mcp", help="以 stdio 方式运行 MCP server（只读检索）")
+    p_mcp.set_defaults(func=_cmd_mcp)
 
     p_version = sub.add_parser("version", help="打印版本")
     p_version.set_defaults(func=_cmd_version)
