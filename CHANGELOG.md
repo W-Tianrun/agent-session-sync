@@ -21,7 +21,7 @@
 | --- | --- | --- | --- |
 | 2026-12-29 | DSH | 新增 Host 插件 `memory_export`（`plugin/`），导出走 `ctx.sessionQuery` | DSH 有官方会话 API，其它应用没有；不解析磁盘上的 `session.v4.jsonl.zstd` |
 | 2026-12-29 | DSH | `push` 提交用 `--no-verify`，改为进程内校验（schema + 脱敏 + 解密回验） | git 钩子需经 `sh` 启动，受限沙箱里不可用 |
-| 2026-12-29 | DSH | `machine` 取 `os.hostname()` 归一化（`w00812612-8frfw`） | 便于按机器分片与过滤 |
+| 2026-12-29 | DSH | `machine` 取 `os.hostname()` 归一化（形如 `demo-pc`） | 便于按机器分片与过滤 |
 | — | Kimi | 待接入 | 需要确认会话是否落盘、格式、是否支持 MCP |
 | — | WorkBuddy | 待接入 | 同上 |
 | — | 其它 | 待接入 | 至少实现：读会话 → 写 `docs/schema/v1.md` 的 JSONL + `.index.json` |

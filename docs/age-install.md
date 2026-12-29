@@ -2,7 +2,7 @@
 
 memsync 用 [age](https://age-encryption.org) 做**文件级**加密：每个会话文件独立加密成 `.age`，可以同时写给多台机器的公钥。
 
-## 本机（w00812612-8frfw）安装事实
+## 参考版本（已验证）
 
 | 项 | 值 |
 | --- | --- |
@@ -12,8 +12,8 @@ memsync 用 [age](https://age-encryption.org) 做**文件级**加密：每个会
 | 安装包大小 | 20,272,849 B |
 | 二进制位置 | `%USERPROFILE%\.memsync\bin\age.exe`、`age-keygen.exe` |
 | 私钥位置 | `%USERPROFILE%\.memsync\age\key.txt`（ACL：仅 当前用户 / SYSTEM / Administrators） |
-| 公钥 | 见 [data/machines.json](../data/machines.json) 的 `age_recipient` |
-| 证书校验 | 走公司代理（TLS 被中间人拦截），Python 用「公共 CA + 华为内网根证书」合并包校验通过 |
+| 公钥 | 每台机器自己生成，登记进数据仓库的 `data/machines.json` |
+| 证书校验 | 若企业代理会做 TLS 中间人，需把企业根证书并入 CA 包后再校验（见下文脚本） |
 
 **二进制不进 Git**：20 MB 的 exe 不该进版本库，也不该跟着会话数据一起同步；每台机器本地安装，版本和 sha256 记在这里做一致性核对。
 
