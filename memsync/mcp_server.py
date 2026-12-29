@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -27,6 +28,9 @@ SUPPORTED_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 MAX_RECALL_CHARS = 2000
 MAX_RECALL_WINDOW = 5
+
+# DSH 会在用户消息里注入 <system-reminder> 样板；检索时去掉，只留用户真正说的话
+REMINDER_RX = re.compile(r"<system-reminder>.*?</system-reminder>\s*", re.S)
 
 
 # ---------- 索引 ----------
@@ -131,6 +135,10 @@ def _read_body(repo: Path, row: Dict[str, Any]) -> str:
     return proc.stdout
 
 
+def _clean(text: str) -> str:
+    return REMINDER_RX.sub("", text or "").strip()
+
+
 def _trim(text: str, limit: int) -> str:
     if len(text) <= limit:
         return text
@@ -157,14 +165,16 @@ def recall(
         turn = user_turns[-1] if user_turns else 1
     turn = int(turn)
     window = max(0, min(int(window), MAX_RECALL_WINDOW))
-    low, high = turn - window, turn + window
+    low, high = max(1, turn - window), turn + window
 
     lines: List[str] = []
     picked = [r for r in payload if low <= int(r.get("turn") or 0) <= high]
     for record in picked:
         if record.get("type") == "msg":
             role = record.get("role")
-            lines.append("[%s] %s" % (role, _trim(str(record.get("text") or ""), max_chars)))
+            body = _clean(str(record.get("text") or ""))
+            if body:
+                lines.append("[%s] %s" % (role, _trim(body, max_chars)))
         elif record.get("type") == "tool":
             body = _trim(str(record.get("result") or record.get("args") or ""), max_chars)
             lines.append("[tool:%s] %s" % (record.get("name"), body))
