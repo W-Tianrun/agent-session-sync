@@ -103,7 +103,7 @@ async function exportOne(sessionQuery, sessionId, mode, appVersion, visibility) 
     visibility: session.visibility,
     counts: built.counts,
     topics: [],
-    path: `data/sessions/${APP_ID}/${machine}/${year}/${month}/${targetName}`,
+    path: `data/${machine}-${APP_ID}/sessions/${year}/${month}/${targetName}`,
     bytes,
     sha256: digest,
   };

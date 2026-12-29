@@ -21,7 +21,7 @@
                       ├─ 脱敏（10 条规则，命中即改写并记录 redactions）
                       ├─ visibility=private → age 加密成 *.jsonl.age
                       ├─ visibility=plain   → 脱敏后写 *.plain.jsonl
-                      ├─ 追加 data/index/shards/<machine>.jsonl
+                      ├─ 追加 data/<machine>-<app>/index.jsonl
                       └─ git add → commit → push
 ```
 

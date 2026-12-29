@@ -176,8 +176,8 @@ def _verify_cipher(age: str, key: Path, cipher: Path, expected: bytes) -> Option
 # ---------- 索引分片 ----------
 
 
-def _shard_path(repo: Path, machine: str) -> Path:
-    return repo / "data" / "index" / "shards" / (machine + ".jsonl")
+def _shard_path(repo: Path, machine: str, app: str) -> Path:
+    return repo / "data" / (machine + "-" + app) / "index.jsonl"
 
 
 def _read_shard(path: Path) -> Dict[Tuple[str, str, str], Dict[str, Any]]:
@@ -272,6 +272,8 @@ def run(args) -> int:
         entry = json.loads(sidecar.read_text(encoding="utf-8-sig"))
         sid = str(entry.get("sid") or "")
         machine = str(entry.get("machine") or "")
+        app = str(entry.get("app") or "")
+        shard_path = _shard_path(repo, machine, app)
         if args.only and not sid.startswith(args.only):
             continue
         if args.visibility and str(entry.get("visibility")) != args.visibility:
@@ -287,8 +289,8 @@ def run(args) -> int:
 
             header = json.loads(lines[0])
             target_rel = str(entry.get("path") or "")
-            if not target_rel.startswith("data/sessions/"):
-                raise ValueError("sidecar 的 path 不在 data/sessions 下：%r" % target_rel)
+            if not target_rel.startswith("data/") or "/sessions/" not in target_rel:
+                raise ValueError("sidecar 的 path 不在 data/<machine>-<app>/sessions/ 下：%r" % target_rel)
             target = repo / target_rel
             plain_target = target_rel.endswith(".plain.jsonl")
             cipher_target = target_rel.endswith(".jsonl.age")
@@ -303,7 +305,7 @@ def run(args) -> int:
 
             if entry.get("sha256") == digest and target.is_file():
                 # 文件没变，但仍要保证索引里有它（自愈）
-                shard = shards.setdefault(machine, _read_shard(_shard_path(repo, machine)))
+                shard = shards.setdefault(shard_path, _read_shard(shard_path))
                 shard[(sid, str(entry.get("mode")), str(header.get("visibility")))] = entry
                 skipped.append({"sid": sid, "mode": entry.get("mode"), "why": "未变化"})
                 continue
@@ -352,7 +354,7 @@ def run(args) -> int:
                 entry["redactions"] = sorted({hit.rule for hit in hits})
             sidecar.write_text(json.dumps(entry, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
 
-            shard = shards.setdefault(machine, _read_shard(_shard_path(repo, machine)))
+            shard = shards.setdefault(shard_path, _read_shard(shard_path))
             shard[(sid, str(entry.get("mode")), str(header.get("visibility")))] = entry
             written.append(
                 {
@@ -370,8 +372,8 @@ def run(args) -> int:
 
     changed_shards = False
     if not args.dry_run:
-        for machine, rows in shards.items():
-            changed_shards = _write_shard(_shard_path(repo, machine), rows) or changed_shards
+        for shard_file, rows in shards.items():
+            changed_shards = _write_shard(shard_file, rows) or changed_shards
 
     for item in written:
         flag = "（dry-run）" if item.get("dry_run") else ""

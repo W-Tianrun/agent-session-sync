@@ -108,10 +108,15 @@ def _cmd_hook(args: argparse.Namespace) -> int:
                 problems.append("%s: 密文 %d 字节，超过 %d 上限" % (raw, size, MAX_CIPHER_BYTES))
             continue
 
-        if posix.startswith("data/sessions/") and posix.endswith(".jsonl"):
-            if not posix.endswith(".plain.jsonl"):
+        if posix.startswith("data/") and posix.endswith(".jsonl"):
+            name = posix.rsplit("/", 1)[-1]
+            if name == "index.jsonl":
+                pass  # 索引分片：明文元数据，不是会话正文
+            elif posix.endswith(".plain.jsonl"):
+                pass  # 会话正文：下面继续做内容检查
+            else:
                 problems.append(
-                    "%s: data/sessions 下的明文必须命名为 .plain.jsonl，否则应加密成 .jsonl.age" % raw
+                    "%s: data/ 下的明文只允许 index.jsonl 或 .plain.jsonl；正文应加密成 .jsonl.age" % raw
                 )
                 continue
 
@@ -144,7 +149,7 @@ def _cmd_hook(args: argparse.Namespace) -> int:
             else:
                 problems.append(line)
 
-        if posix.startswith("data/") and posix.endswith(".jsonl"):
+        if posix.endswith(".plain.jsonl"):
             for error in validate_file(path):
                 problems.append(error)
 

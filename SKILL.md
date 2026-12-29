@@ -20,7 +20,7 @@ description: Export, redact, encrypt and sync agent session transcripts to a pri
 | `sid` | `<app>/<machine>/<native_id>`，全局唯一，指针锚点 |
 | `mode` | `surface`（当前可见对话，默认）/ `raw`（完整事件日志，按需） |
 | `visibility` | `private`（默认，age 加密）/ `plain`（明文但已脱敏） |
-| 索引分片 | `data/index/shards/<machine>.jsonl`，一行一会话，不含正文 |
+| 索引分片 | `data/<machine>-<app>/index.jsonl`，一行一会话，不含正文 |
 
 ## 命令
 
