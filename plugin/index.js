@@ -137,6 +137,7 @@ const SKILL_CONTENT = `# memory-sync
 - 永不把口令/token 写进对话，只写引用。
 - raw 体积约为 surface 的 10 倍以上，只在用户明确要求时才传；默认只导一次，更新要加 --force。
 - 上传永远由用户显式触发；MCP 只读。
+- 只上传本应用（DSH）的会话；其它应用（WorkBuddy 等）的记录由它们自己上传，除非用户明确委托。
 `;
 
 export function apply(ctx) {

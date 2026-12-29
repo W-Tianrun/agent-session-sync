@@ -76,6 +76,21 @@ raw 会话的 `memory_recall` 返回「每步一行」的时间线（turn/step/�
 | Kimi 桌面版 | 会话在服务端，本地无正文 → 暂不支持 | — | — |
 | 其它 | 自己写导出器，产出 `docs/schema/v1.md` 的 JSONL 到 `~/.memsync/staging/<app>/<machine>/...` | 同上 | 已可用（MCP） |
 
+### WorkBuddy：由它自己上传
+
+在 WorkBuddy 的会话里执行（它带 Bash 工具；不能执行就由用户在终端手动跑）：
+
+```
+memsync.cmd import --app workbuddy --list                        # 看有哪些会话
+memsync.cmd sync --app workbuddy --visibility private            # 导出全部 + 推送
+memsync.cmd import --app workbuddy --session <id> --visibility private
+memsync.cmd push --visibility private                             # 只推送已导出的
+```
+
+数据来自 `~/.workbuddy/workbuddy.db`（元数据）+ `~/.workbuddy/projects/<cwd>/<session-id>.jsonl`（事件），只读。
+
+规矩：**WorkBuddy 的记录只由 WorkBuddy 上传**。DSH 不代跑 `--app workbuddy`，除非用户明确委托（「你替我把 X 传了」）。
+
 导出器最小实现：列出会话 → 取标题/时间/消息 → 写 `*.jsonl` + 同名 `.index.json`（字段见 `docs/schema/v1.md`）。
 
 ## 细节文档
