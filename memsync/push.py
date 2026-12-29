@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from . import digest as digest_mod
 from .redact import Hit, load_rules, redact_text
 from .schema import validate_lines
 
@@ -97,13 +98,33 @@ def dump_records(records: Sequence[Dict[str, Any]]) -> str:
     return "\n".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) for r in records) + "\n"
 
 
+def _redact_value(value: Any, rules, buckets: Dict[str, int]) -> Any:
+    """只对字符串字段套规则，避免正则吃到 JSON 结构字符。"""
+    if isinstance(value, str):
+        cleaned, hits = redact_text(value, rules)
+        for hit in hits:
+            buckets[hit.rule] = buckets.get(hit.rule, 0) + hit.count
+        return cleaned
+    if isinstance(value, list):
+        return [_redact_value(item, rules, buckets) for item in value]
+    if isinstance(value, dict):
+        return {key: _redact_value(item, rules, buckets) for key, item in value.items()}
+    return value
+
+
 def redact_records(text: str, rules) -> Tuple[str, List[Hit], str]:
-    """脱敏并重算 sha256（首行 sha256 置空后连同载荷一起哈希）。"""
-    redacted, hits = redact_text(text, rules)
-    records = [json.loads(line) for line in redacted.split("\n") if line.strip()]
+    """逐字符串字段脱敏（结构安全），再重算 sha256（首行 sha256 置空后连载荷一起哈希）。"""
+    records = [json.loads(line) for line in text.split("\n") if line.strip()]
     if not records:
         raise ValueError("空文件")
-    header, payload = records[0], records[1:]
+    buckets: Dict[str, int] = {}
+    cleaned = [_redact_value(record, rules, buckets) for record in records]
+    header, payload = cleaned[0], cleaned[1:]
+    by_rule = {rule.id: rule for rule in rules}
+    hits = [
+        Hit(rule=rid, count=count, severity=by_rule[rid].severity, description=by_rule[rid].description)
+        for rid, count in sorted(buckets.items())
+    ]
     if hits:
         known = set(header.get("redactions") or [])
         header["redactions"] = sorted(known | {hit.rule for hit in hits})
@@ -384,6 +405,8 @@ def run(args) -> int:
     if not args.dry_run:
         for shard_file, rows in shards.items():
             changed_shards = _write_shard(shard_file, rows) or changed_shards
+        digest_written = digest_mod.rebuild(repo)["written"]
+        changed_shards = changed_shards or digest_written > 0
 
     for item in written:
         flag = "（dry-run）" if item.get("dry_run") else ""

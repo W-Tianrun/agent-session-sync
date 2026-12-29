@@ -147,6 +147,13 @@ def _trim(text: str, limit: int) -> str:
 
 
 MAX_TIMELINE_LINES = 60
+MAX_TIMELINE_CHARS = 4000
+
+
+def _oneline(text: str, limit: int) -> str:
+    """把多行压成一行并限长，时间线一行一条。"""
+    flat = " ".join(str(text).split())
+    return flat if len(flat) <= limit else flat[:limit] + "…"
 
 
 def _blocks_text(content: Any) -> str:
@@ -210,22 +217,26 @@ def _raw_timeline(
         elif name == "step/start":
             lines.append("-- step %s" % data.get("step"))
         elif name == "user/message":
-            lines.append("[user] %s" % _trim(_clean(_blocks_text(data.get("content"))), max_chars))
+            body = _clean(_blocks_text(data.get("content")))
+            if body:
+                lines.append("[user] %s" % _oneline(body, min(max_chars, 400)))
         elif name == "assistant/message":
             usage = data.get("usage") or {}
             total = 0
             if isinstance(usage, dict):
                 total = int(usage.get("inputTokens") or 0) + int(usage.get("outputTokens") or 0)
             suffix = " (%d tok)" % total if total else ""
-            lines.append(
-                "[assistant] %s%s" % (_trim(_clean(_blocks_text(data.get("content"))), max_chars), suffix)
-            )
+            body = _clean(_blocks_text(data.get("content")))
+            if body:
+                lines.append("[assistant] %s%s" % (_oneline(body, min(max_chars, 400)), suffix))
         elif name == "tool/call":
-            lines.append("[tool:%s] %s" % (data.get("name"), _trim(str(data.get("arguments") or ""), 400)))
+            lines.append("[tool:%s] %s" % (data.get("name"), _oneline(str(data.get("arguments") or ""), 160)))
         elif name == "tool/result":
             message = data.get("message") or {}
             mark = " err" if message.get("isError") else ""
-            lines.append("[result%s] %s" % (mark, _trim(_clean(_blocks_text(message.get("content"))), 400)))
+            lines.append(
+                "[result%s] %s" % (mark, _oneline(_clean(_blocks_text(message.get("content"))), 160))
+            )
         elif name == "assistant/attempt":
             lines.append("[retry]")
 
@@ -239,6 +250,13 @@ def _raw_timeline(
         if first_seq is not None and last_seq is not None
         else "%s#turn%d-%d" % (row.get("path"), low, high)
     )
+    rendered = "\n".join(lines) if lines else "（该窗口内没有可显示的事件）"
+    if len(rendered) > MAX_TIMELINE_CHARS:
+        rendered = rendered[:MAX_TIMELINE_CHARS] + "\n…[truncated %d chars]" % (
+            len(rendered) - MAX_TIMELINE_CHARS
+        )
+        truncated = True
+
     return {
         "sid": sid,
         "title": row.get("title"),
@@ -253,7 +271,7 @@ def _raw_timeline(
         "pointer": pointer,
         "lines": len(lines),
         "truncated": truncated,
-        "text": "\n".join(lines) if lines else "（该窗口内没有可显示的事件）",
+        "text": rendered,
     }
 
 
@@ -263,10 +281,12 @@ def recall(
     turn: Optional[int] = None,
     window: int = 1,
     max_chars: int = MAX_RECALL_CHARS,
+    mode: str = "surface",
 ) -> Dict[str, Any]:
-    row = next((item for item in load_index(repo) if item.get("sid") == sid), None)
-    if row is None:
+    candidates = [item for item in load_index(repo) if item.get("sid") == sid]
+    if not candidates:
         raise ValueError("索引里找不到 sid：%s（先 memsync pull？）" % sid)
+    row = next((item for item in candidates if item.get("mode") == mode), candidates[0])
     body = _read_body(repo, row)
     if str(row.get("mode")) == "raw":
         return _raw_timeline(row, body, sid, turn, window, max_chars)
@@ -382,6 +402,11 @@ def tool_definitions() -> List[Dict[str, Any]]:
                     "turn": {"type": "integer", "description": "Anchor turn; defaults to the last user turn."},
                     "window": {"type": "integer", "default": 1, "minimum": 0, "maximum": 5},
                     "max_chars": {"type": "integer", "default": 2000, "minimum": 200, "maximum": 8000},
+                    "mode": {
+                        "type": "string",
+                        "enum": ["surface", "raw"],
+                        "description": "surface reads the visible transcript (default); raw returns a step-by-step timeline of the full event log.",
+                    },
                 },
                 "required": ["sid"],
                 "additionalProperties": False,
