@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from . import __version__
+from .digest import read_digest
 from .push import age_binary, age_key, repo_root
 
 PROTOCOL_VERSION = "2025-06-18"
@@ -387,6 +388,21 @@ def tool_definitions() -> List[Dict[str, Any]]:
             },
         },
         {
+            "name": "memory_digest",
+            "description": (
+                "Read the one-line-per-session digest entries (plaintext metadata) for a month and/or a keyword. Cheaper than recall when you only need to locate sessions."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "month": {"type": "string", "description": "Month filter, e.g. 2026-12."},
+                    "query": {"type": "string", "description": "Substring filter on the entry line."},
+                    "limit": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200},
+                },
+                "additionalProperties": False,
+            },
+        },
+        {
             "name": "memory_status",
             "description": (
                 "Report how much is synced: session count per machine-agent folder, the last commit, "
@@ -403,6 +419,8 @@ def _call_tool(name: str, args: Dict[str, Any]) -> str:
         return json.dumps(search(repo, **args), ensure_ascii=False, indent=1)
     if name == "memory_recall":
         return json.dumps(recall(repo, **args), ensure_ascii=False, indent=1)
+    if name == "memory_digest":
+        return json.dumps(read_digest(repo, **args), ensure_ascii=False, indent=1)
     if name == "memory_status":
         return json.dumps(status(repo), ensure_ascii=False, indent=1)
     raise ValueError("未知工具：%s" % name)

@@ -2,6 +2,15 @@
 
 本文件记录两件事：**工具本身的版本变化**，以及**各 Agent 接入时做的适应性改动**（不同 Agent 的导出方式、触发时机、skill 元数据、路径差异等）。
 
+## [0.5.0] - 2026-12-29
+
+- 新增摘要层 `memsync rebuild`：从索引分片确定性生成
+  - `data/digest/shards/<machine>-<app>/<yyyy-mm>.md`（每机器-应用独占）
+  - `data/digest/INDEX.md`（合并视图，按月倒序）
+- 摘要条目只含元数据：时间 / 应用 / 机器 / 标题 / 计数 / 模式 / 可见性 / 指针
+- MCP 新增 `memory_digest(month?, query?, limit?)`：读摘要条目，比 `memory_recall` 便宜
+- `memsync rebuild --commit --push`：生成后可直接提交推送
+
 ## [0.4.0] - 2026-12-29
 
 - DSH 插件在 `apply` 里用 `ctx.skills.register()` 注册运行时技能 `memory-sync`（`source: runtime`），装好插件就能被 Agent 看到，不依赖各机器的技能目录约定

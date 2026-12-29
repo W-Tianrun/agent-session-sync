@@ -72,7 +72,10 @@ def _mcp_checks() -> str:
         _check(init["result"]["capabilities"]["tools"] == {}, "initialize 能力不对")
         listing = mcp_server.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         names = sorted(tool["name"] for tool in listing["result"]["tools"])
-        _check(names == ["memory_recall", "memory_search", "memory_status"], "工具清单不对：%s" % names)
+        _check(
+            {"memory_search", "memory_recall", "memory_status", "memory_digest"}.issubset(set(names)),
+            "工具清单不对：%s" % names,
+        )
 
         raw_rel = "data/demo-pc-dsh/sessions/2026/12/s2.raw.plain.jsonl"
         raw_header = dict(header)
@@ -111,7 +114,17 @@ def _mcp_checks() -> str:
         _check("3 passed" in raw_out["text"], "raw 时间线缺结果")
         _check(raw_out["pointer"].startswith("data/demo-pc-dsh/sessions/2026/12/s2.raw.plain.jsonl#seq"), "raw 指针不对")
 
-    return "MCP：search/recall/status + raw 时间线 + 协议外壳 OK"
+        from . import digest as digest_mod
+
+        info = digest_mod.rebuild(repo)
+        _check(info["sessions"] == 2, "digest 会话数不对：%s" % info)
+        _check(info["shards"] == 1, "digest 分片数不对：%s" % info)
+        merged = (repo / "data" / "digest" / "INDEX.md").read_text(encoding="utf-8")
+        _check("代理证书排查" in merged and "raw 示例" in merged, "合并视图缺条目")
+        hits = digest_mod.read_digest(repo, query="代理")
+        _check(len(hits) == 1 and "代理证书排查" in hits[0], "digest 过滤不对：%s" % hits)
+
+    return "MCP：search/recall/status + raw 时间线 + digest + 协议外壳 OK"
 
 
 def main() -> int:

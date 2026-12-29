@@ -172,6 +172,35 @@ def _cmd_hook(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_rebuild(args: argparse.Namespace) -> int:
+    from . import digest as digest_mod
+    from .push import _commit, _push, repo_root
+
+    repo = repo_root(args.repo)
+    if not (repo / '.git').exists():
+        print('不是 git 仓库：%s' % repo, file=sys.stderr)
+        return 1
+    info = digest_mod.rebuild(repo)
+    print(
+        '  会话 %d · 分片 %d · 写入 %d · 清理 %d'
+        % (info['sessions'], info['shards'], info['written'], info['removed'])
+    )
+    print('  合并视图：%s' % info['index'])
+    if args.commit and info['written'] + info['removed'] > 0:
+        import subprocess as _sp
+
+        _sp.run(['git', '-C', str(repo), 'add', 'data/digest'], capture_output=True, text=True)
+        if _commit(repo, 'digest: rebuild'):
+            print('  已提交')
+            if args.push:
+                problem = _push(repo)
+                if problem:
+                    print('  推送失败：%s' % problem, file=sys.stderr)
+                    return 1
+                print('  已推送')
+    return 0
+
+
 def _cmd_mcp(_args: argparse.Namespace) -> int:
     from .mcp_server import main as mcp_main
 
@@ -222,6 +251,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p_pull = sub.add_parser("pull", help="从远端拉取并变基")
     p_pull.add_argument("--repo")
     p_pull.set_defaults(func=_cmd_pull)
+
+    p_rebuild = sub.add_parser("rebuild", help="重建摘要分片与合并视图")
+    p_rebuild.add_argument('--repo')
+    p_rebuild.add_argument('--commit', action='store_true', help='写完顺手提交')
+    p_rebuild.add_argument('--push', action='store_true', help='提交后推送')
+    p_rebuild.set_defaults(func=_cmd_rebuild)
 
     p_mcp = sub.add_parser("mcp", help="以 stdio 方式运行 MCP server（只读检索）")
     p_mcp.set_defaults(func=_cmd_mcp)

@@ -43,7 +43,7 @@ Python 3.9+，无第三方依赖；JS 只用于 DSH 插件（`plugin/`）。
 ## 目录
 
 ```
-memsync/          核心 CLI：redact / schema / push / pull / hook
+memsync/          核心 CLI：redact / schema / push / pull / rebuild / hook
   rules/redact.json   脱敏规则（可改，无需动代码）
 mcp_server.py     MCP server 入口（只读检索：search / recall / status）
 plugin/           DSH Host 插件：memory_export（sessionQuery → JSONL）

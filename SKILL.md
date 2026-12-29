@@ -30,6 +30,7 @@ description: Export, redact, encrypt and sync agent session transcripts to a pri
 ```
 memsync push [--dry-run] [--no-push] [--only <sid前缀>] [--visibility private|plain]
 memsync pull
+memsync rebuild [--commit] [--push]   # 重建摘要层
 memsync redact --dry-run <file>...      # 看会命中哪些规则（不改文件）
 memsync schema check <file>.jsonl       # 校验 v1 格式
 memsync hook pre-commit                 # 钩子入口（手动调用）
@@ -46,6 +47,7 @@ memsync hook pre-commit                 # 钩子入口（手动调用）
 - `memory_search(query, app?, machine?, since?, until?, limit?)` —— 只读索引，返回候选会话 + 指针
 - `memory_recall(sid, turn?, window?, max_chars?)` —— 按需解密，返回 turn ± window 的消息
 - `memory_status()` —— 会话数、最后提交、是否落后上游
+- `memory_digest(month?, query?, limit?)` —— 读摘要条目（每会话一行，最便宜）
 
 DSH：`install.ps1 -InstallMcpBundle` 生成带真实路径的 `mcp-bundle` patch，装进 profile 后工具名是 `mcp__memsync__memory_search` 这种。
 其他 Agent：在各自的 MCP 配置里加一条 stdio server，命令为 `python <tool>/mcp_server.py`。
