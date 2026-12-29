@@ -31,6 +31,7 @@ description: Export, redact, encrypt and sync agent session transcripts to a pri
 memsync push [--dry-run] [--no-push] [--only <sid前缀>] [--visibility private|plain]
 memsync pull
 memsync rebuild [--commit] [--push]   # 重建摘要层
+memsync import --app workbuddy [--list|--all|--session <id>] [--visibility private|plain]
 memsync redact --dry-run <file>...      # 看会命中哪些规则（不改文件）
 memsync schema check <file>.jsonl       # 校验 v1 格式
 memsync hook pre-commit                 # 钩子入口（手动调用）
@@ -68,6 +69,8 @@ raw 会话的 `memory_recall` 返回「每步一行」的时间线（turn/step/�
 | Agent | 导出 | 触发 | 检索 |
 | --- | --- | --- | --- |
 | DSH | 装 `plugin/`（Host 插件，工具 `memory_export`） | 用户说「同步」→ 调 `memory_export` → `memsync push` | 待 M2（MCP） |
+| WorkBuddy | 自带：`memsync import --app workbuddy`（读 `~/.workbuddy`） | 命令行 / 定时 | 已可用 |
+| Kimi 桌面版 | 会话在服务端，本地无正文 → 暂不支持 | — | — |
 | 其它 | 自己写导出器，产出 `docs/schema/v1.md` 的 JSONL 到 `~/.memsync/staging/<app>/<machine>/...` | 同上 | 待 M2 |
 
 导出器最小实现：列出会话 → 取标题/时间/消息 → 写 `*.jsonl` + 同名 `.index.json`（字段见 `docs/schema/v1.md`）。

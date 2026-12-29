@@ -127,6 +127,47 @@ def _mcp_checks() -> str:
     return "MCP：search/recall/status + raw 时间线 + digest + 协议外壳 OK"
 
 
+def _import_checks() -> str:
+    """WorkBuddy 导出器：用合成事件验证映射。"""
+    import tempfile
+
+    from .importers import workbuddy as importer
+    from .schema import validate_lines
+
+    records = [
+        {"type": "session-meta", "sessionId": "s1", "timestamp": 1766000000000},
+        {"type": "ai-title", "aiTitle": "测试标题", "timestamp": 1766000001000},
+        {"type": "message", "role": "user", "timestamp": 1766000002000,
+         "content": [{"type": "input_text", "text": "你好"}]},
+        {"type": "message", "role": "assistant", "timestamp": 1766000003000,
+         "content": [{"type": "output_text", "text": "在"}]},
+        {"type": "function_call", "callId": "c1", "name": "pwsh", "timestamp": 1766000004000,
+         "arguments": "{\"command\":\"ls\"}"},
+        {"type": "function_call_result", "callId": "c1", "name": "pwsh", "status": "success",
+         "timestamp": 1766000005000, "output": {"type": "text", "text": "a.txt"}},
+        {"type": "reasoning", "timestamp": 1766000006000},
+    ]
+    session = {"id": "s1", "title": "db 标题", "cwd": "C:/tmp",
+               "created_at": 1766000000000, "updated_at": 1766000006000}
+    header, payload, counts = importer.convert(session, records)
+    _check(counts == {"turns": 1, "msgs": 2, "tools": 1}, "计数不对：%s" % counts)
+    _check(header["title"] == "测试标题", "标题应取 ai-title：%s" % header["title"])
+    _check([r["role"] for r in payload if r["type"] == "msg"] == ["user", "assistant"], "消息映射不对")
+    tool = [r for r in payload if r["type"] == "tool"][0]
+    _check(tool["result"] == "a.txt" and tool["ok"] is True, "工具结果没挂上：%s" % tool)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        staging = Path(tmp)
+        info = importer.to_staging(header, payload, staging)
+        _check(info["path"].endswith(".jsonl.age"), "私密会话路径不对：%s" % info["path"])
+        written = next(staging.rglob("*.jsonl"))
+        errors = validate_lines(written.read_text(encoding="utf-8").split("\n"), "wb")
+        _check(not errors, "WorkBuddy 产物未通过校验：%s" % errors[:2])
+        _check(info["sha256"] == header["sha256"], "sidecar sha 不一致")
+
+    return "import/workbuddy OK"
+
+
 def main() -> int:
     rules = load_rules()
 
@@ -168,10 +209,11 @@ def main() -> int:
     _check(redact_text(plain, rules)[0] == plain, "普通文本被误改")
 
     mcp_summary = _mcp_checks()
+    import_summary = _import_checks()
 
     print(
-        "selftest OK：%d 条规则；命中 %s；非法样例报错 %d 条；%s"
-        % (len(rules), sorted(rule_ids), len(bad_errors), mcp_summary)
+        "selftest OK：%d 条规则；命中 %s；非法样例报错 %d 条；%s；%s"
+        % (len(rules), sorted(rule_ids), len(bad_errors), mcp_summary, import_summary)
     )
     return 0
 

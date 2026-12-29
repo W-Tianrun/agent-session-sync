@@ -172,6 +172,58 @@ def _cmd_hook(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_import(args: argparse.Namespace) -> int:
+    from .importers import workbuddy as importer
+    from .push import staging_root
+
+    root = Path(args.root).expanduser() if args.root else Path.home() / ".workbuddy"
+    if not root.is_dir():
+        print("找不到目录：%s" % root, file=sys.stderr)
+        return 1
+    sessions = importer.read_sessions(root)
+    if not sessions:
+        print("没有读到会话（workbuddy.db 为空或未安装）")
+        return 0
+
+    if args.list_sessions or (not args.all and not args.session):
+        print("  %d 个会话：" % len(sessions))
+        for item in sorted(sessions, key=lambda row: row["updated_at"], reverse=True)[:20]:
+            print(
+                "    %s  %s  %s"
+                % (item["id"][:8], importer._ms_to_iso(item["updated_at"]), item["title"][:40])
+            )
+        return 0
+
+    picked = sessions if args.all else [s for s in sessions if s["id"].startswith(args.session)]
+    if not picked:
+        print("没有匹配的会话：%s" % args.session, file=sys.stderr)
+        return 1
+
+    staging = staging_root(args.staging)
+    ok = 0
+    for session in picked:
+        transcript = importer.find_transcript(root, session["id"])
+        if transcript is None:
+            print("  !! %s 没找到正文文件" % session["id"][:8], file=sys.stderr)
+            continue
+        records = importer.read_records(transcript)
+        header, payload, counts = importer.convert(session, records, visibility=args.visibility)
+        info = importer.to_staging(header, payload, staging)
+        ok += 1
+        print(
+            "  ok  %s  %s  (%d 轮 / %d 消息 / %d 工具) -> %s"
+            % (
+                session["id"][:8],
+                header["title"][:24],
+                counts["turns"],
+                counts["msgs"],
+                counts["tools"],
+                info["path"],
+            )
+        )
+    return 0 if ok else 1
+
+
 def _cmd_rebuild(args: argparse.Namespace) -> int:
     from . import digest as digest_mod
     from .push import _commit, _push, repo_root
@@ -251,6 +303,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p_pull = sub.add_parser("pull", help="从远端拉取并变基")
     p_pull.add_argument("--repo")
     p_pull.set_defaults(func=_cmd_pull)
+
+    p_import = sub.add_parser("import", help="从应用本地存储导出到 staging")
+    p_import.add_argument("--app", required=True, choices=["workbuddy"])
+    p_import.add_argument("--session", help="会话 id（前缀匹配）；与 --all 二选一")
+    p_import.add_argument("--all", action="store_true", help="导出全部会话")
+    p_import.add_argument("--list", dest="list_sessions", action="store_true", help="只列会话，不导出")
+    p_import.add_argument("--visibility", choices=["private", "plain"], default="private")
+    p_import.add_argument("--root", help="应用数据目录（默认 ~/.workbuddy）")
+    p_import.add_argument("--staging")
+    p_import.set_defaults(func=_cmd_import)
 
     p_rebuild = sub.add_parser("rebuild", help="重建摘要分片与合并视图")
     p_rebuild.add_argument('--repo')

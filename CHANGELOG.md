@@ -2,6 +2,16 @@
 
 本文件记录两件事：**工具本身的版本变化**，以及**各 Agent 接入时做的适应性改动**（不同 Agent 的导出方式、触发时机、skill 元数据、路径差异等）。
 
+## [0.6.0] - 2026-12-29
+
+- 新增 **WorkBuddy 导出器**：`memsync import --app workbuddy [--list | --session <id> | --all] [--visibility private|plain]`
+  - 元数据：`~/.workbuddy/workbuddy.db` 的 `sessions` 表
+  - 正文：`~/.workbuddy/projects/<cwd>/<session-id>.jsonl`
+  - 映射：`message`（`input_text`/`output_text`）→ msg，`function_call`/`function_call_result` → tool，`reasoning` 与 snapshot 跳过；标题优先取 `ai-title`
+- 新增 `memsync/hostinfo.py`（机器 id，与 DSH 插件同一规则）
+- 修复：`<system-reminder ...>` 带属性时也能剥离；同时去掉 WorkBuddy 的 `<user_query>` 包裹
+- 实测：本机 WorkBuddy 3 个会话已导出并推送
+
 ## [0.5.1] - 2026-12-29
 
 - 修复：`push` 的脱敏改为**逐字符串字段**进行。之前对 JSONL 整行跑正则，`key_value_secret` 会把 `}`、`]`、`\n` 转义等结构字符一起吃掉，raw 会话首次推送时改坏一行 JSON（被 schema 校验拦下）

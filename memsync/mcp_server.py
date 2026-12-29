@@ -31,7 +31,7 @@ MAX_RECALL_CHARS = 2000
 MAX_RECALL_WINDOW = 5
 
 # DSH 会在用户消息里注入 <system-reminder> 样板；检索时去掉，只留用户真正说的话
-REMINDER_RX = re.compile(r"<system-reminder>.*?</system-reminder>\s*", re.S)
+REMINDER_RX = re.compile(r"<system-reminder[^>]*>.*?</system-reminder>\s*", re.S)
 
 
 # ---------- 索引 ----------
@@ -137,7 +137,10 @@ def _read_body(repo: Path, row: Dict[str, Any]) -> str:
 
 
 def _clean(text: str) -> str:
-    return REMINDER_RX.sub("", text or "").strip()
+    stripped = REMINDER_RX.sub("", text or "")
+    for tag in ("<user_query>", "</user_query>"):
+        stripped = stripped.replace(tag, "")
+    return stripped.strip()
 
 
 def _trim(text: str, limit: int) -> str:
