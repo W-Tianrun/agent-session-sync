@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-memory-export",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "Export DSH sessions as normalized JSONL into a local staging folder for the memsync pipeline.",

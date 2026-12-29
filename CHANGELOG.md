@@ -2,6 +2,12 @@
 
 本文件记录两件事：**工具本身的版本变化**，以及**各 Agent 接入时做的适应性改动**（不同 Agent 的导出方式、触发时机、skill 元数据、路径差异等）。
 
+## [0.4.0] - 2026-12-29
+
+- DSH 插件在 `apply` 里用 `ctx.skills.register()` 注册运行时技能 `memory-sync`（`source: runtime`），装好插件就能被 Agent 看到，不依赖各机器的技能目录约定
+- `memory_recall` 支持 raw 会话：不再报错，改为返回「每步一行」的时间线（turn / step / 用户输入 / 工具调用 / 结果 / 重试 / token），指针为 `#seqN-M`，上限 60 行
+- 新增 `_blocks_text`（内容块 → 文本）与 `MAX_TIMELINE_LINES`
+
 ## [0.3.0] - 2026-12-29
 
 - 新增只读 MCP server（`memsync mcp` / `mcp_server.py`）：`memory_search`、`memory_recall`、`memory_status`
@@ -41,6 +47,7 @@
 | 2026-12-29 | DSH | `machine` 取 `os.hostname()` 归一化（形如 `demo-pc`） | 便于按机器分片与过滤 |
 | 2026-12-29 | DSH | 内容目录改为 `<machine>-<app>/`（D24），索引与本机正文同目录 | 用户要求按机器-应用分文件夹；索引天然跟着作者走 |
 | 2026-12-29 | DSH | 接入 MCP：`mcp-bundle/` 生成 `@deepseek-ai/dsh-mcp-client` 行（stdio），工具名 `mcp__memsync__*` | DSH 用配置型 bundle 接 MCP；其他 Agent 用各自的 MCP 配置指向同一个 `mcp_server.py` |
+| 2026-12-29 | DSH | 技能改用运行时注册（`ctx.skills.register`，`source: runtime`） | 各机器技能目录约定不一致，注册进 registry 装好插件即可见 |
 | — | Kimi | 待接入 | 需要确认会话是否落盘、格式、是否支持 MCP |
 | — | WorkBuddy | 待接入 | 同上 |
 | — | 其它 | 待接入 | 至少实现：读会话 → 写 `docs/schema/v1.md` 的 JSONL + `.index.json` |

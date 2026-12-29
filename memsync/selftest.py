@@ -74,7 +74,44 @@ def _mcp_checks() -> str:
         names = sorted(tool["name"] for tool in listing["result"]["tools"])
         _check(names == ["memory_recall", "memory_search", "memory_status"], "工具清单不对：%s" % names)
 
-    return "MCP：search/recall/status + 协议外壳 OK"
+        raw_rel = "data/demo-pc-dsh/sessions/2026/12/s2.raw.plain.jsonl"
+        raw_header = dict(header)
+        raw_header.update({"sid": "dsh/demo-pc/s2", "native_id": "s2", "mode": "raw", "title": "raw 示例",
+                           "counts": {"turns": 1, "msgs": 1, "tools": 1}})
+        raw_events = [
+            {"v": 1, "type": "event", "sid": "dsh/demo-pc/s2", "seq": 1, "ts": "2026-12-01T00:00:00Z",
+             "event": "turn/start", "data": {"turn": 1}},
+            {"v": 1, "type": "event", "sid": "dsh/demo-pc/s2", "seq": 2, "ts": "2026-12-01T00:00:01Z",
+             "event": "user/message", "data": {"role": "user", "content": [{"type": "text", "text": "跑一下测试"}]}},
+            {"v": 1, "type": "event", "sid": "dsh/demo-pc/s2", "seq": 3, "ts": "2026-12-01T00:00:02Z",
+             "event": "tool/call", "data": {"turn": 1, "step": 1, "callId": "c1", "name": "pwsh",
+                                            "arguments": "{\"command\":\"pytest\"}"}},
+            {"v": 1, "type": "event", "sid": "dsh/demo-pc/s2", "seq": 4, "ts": "2026-12-01T00:00:03Z",
+             "event": "tool/result", "data": {"turn": 1, "step": 1,
+                                              "message": {"role": "tool", "toolCallId": "c1",
+                                                          "content": [{"type": "text", "text": "3 passed"}]}}},
+            {"v": 1, "type": "event", "sid": "dsh/demo-pc/s2", "seq": 5, "ts": "2026-12-01T00:00:04Z",
+             "event": "turn/end", "data": {"turn": 1, "reason": {"kind": "completed"}}},
+        ]
+        (repo / raw_rel).write_text(
+            "\n".join([_json.dumps(r, ensure_ascii=False) for r in [raw_header] + raw_events]) + "\n",
+            encoding="utf-8")
+        raw_index = {
+            "sid": "dsh/demo-pc/s2", "app": "dsh", "machine": "demo-pc", "title": "raw 示例",
+            "created_at": "2026-12-01T00:00:00Z", "updated_at": "2026-12-02T00:00:00Z",
+            "mode": "raw", "visibility": "plain", "counts": {"turns": 1, "msgs": 1, "tools": 1},
+            "topics": [], "path": raw_rel, "bytes": 1, "sha256": "x",
+        }
+        with (folder / "index.jsonl").open("a", encoding="utf-8") as fh:
+            fh.write(_json.dumps(raw_index, ensure_ascii=False) + "\n")
+
+        raw_out = mcp_server.recall(repo, "dsh/demo-pc/s2", turn=1, window=0)
+        _check(raw_out["mode"] == "raw", "raw 未走时间线")
+        _check("tool:pwsh" in raw_out["text"], "raw 时间线缺工具行：%s" % raw_out["text"])
+        _check("3 passed" in raw_out["text"], "raw 时间线缺结果")
+        _check(raw_out["pointer"].startswith("data/demo-pc-dsh/sessions/2026/12/s2.raw.plain.jsonl#seq"), "raw 指针不对")
+
+    return "MCP：search/recall/status + raw 时间线 + 协议外壳 OK"
 
 
 def main() -> int:

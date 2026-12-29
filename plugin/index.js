@@ -19,7 +19,7 @@ import {
 
 const APP_ID = "dsh";
 
-export const inject = ["tools", "sessionQuery"];
+export const inject = ["tools", "sessionQuery", "skills"];
 
 function stagingRoot() {
   return process.env.MEMSYNC_STAGING || path.join(os.homedir(), ".memsync", "staging");
@@ -115,6 +115,30 @@ async function exportOne(sessionQuery, sessionId, mode, appVersion, visibility) 
   return { sid, mode, visibility: session.visibility, file, bytes, sha256: digest };
 }
 
+const SKILL_CONTENT = `# memory-sync
+
+把本会话导出到记忆仓库，并检索别处同步来的会话。
+
+## 什么时候用
+
+- 用户说「同步这个会话 / 存档一下 / 存进记忆仓库」→ 调 memory_export（默认 surface），然后跑 memsync push
+- 用户说「同步全部日志 / 完整日志 / 连 raw 一起传」→ memory_export 传 mode 为 raw
+- 用户问「上次那个问题怎么解决的」→ 用 MCP 的 memory_search / memory_recall
+
+## 步骤
+
+1. 判断 visibility：碰过凭据、内网系统、客户资料 → private（默认，加密）；确认干净才 plain。
+2. 调 memory_export：mode 默认 surface；只有用户明确要完整日志时才传 raw。
+3. 跑 memsync.cmd push（脱敏 → 加密/明文 → 提交 → 推送）。
+4. 回报：写出的文件、脱敏命中、是否推送成功。
+
+## 铁律
+
+- 永不把口令/token 写进对话，只写引用。
+- raw 体积约为 surface 的 10 倍以上，只在用户明确要求时才传。
+- 上传永远由用户显式触发；MCP 只读。
+`;
+
 export function apply(ctx) {
   ctx.effect(() =>
     ctx.tools.register({
@@ -207,6 +231,19 @@ export function apply(ctx) {
         }
         return { staging: stagingRoot(), written, errors };
       },
+    }),
+  );
+
+  // 运行时技能：不依赖各机器的技能目录约定，装好插件就能被 Agent 看到
+  ctx.effect(() =>
+    ctx.skills.register({
+      name: "memory-sync",
+      source: "runtime",
+      description:
+        "Export this session to the memory repo (surface by default; raw only when the user explicitly asks for the full log), " +
+        "then recall sessions synced from other machines and agents.",
+      whenToUse: "用户要把当前会话同步/存档到记忆仓库，或要查其它机器、其它应用同步来的会话时。",
+      content: SKILL_CONTENT,
     }),
   );
 }

@@ -145,6 +145,117 @@ def _trim(text: str, limit: int) -> str:
     return text[:limit] + "…[truncated %d chars]" % (len(text) - limit)
 
 
+MAX_TIMELINE_LINES = 60
+
+
+def _blocks_text(content: Any) -> str:
+    if isinstance(content, str):
+        return content
+    if not isinstance(content, list):
+        return ""
+    parts: List[str] = []
+    for block in content:
+        if not isinstance(block, dict):
+            continue
+        kind = block.get("type")
+        if kind == "text":
+            parts.append(str(block.get("text") or ""))
+        elif kind == "image":
+            parts.append("[image]")
+        elif kind == "file":
+            parts.append("[file: %s]" % ((block.get("attachment") or {}).get("name") or "?"))
+    return "\n".join(parts).strip()
+
+
+def _raw_timeline(
+    row: Dict[str, Any],
+    body: str,
+    sid: str,
+    turn: Optional[int],
+    window: int,
+    max_chars: int,
+) -> Dict[str, Any]:
+    """raw 会话不按消息抽，改成“每步一行”的时间线，供 Agent 先鸟瞰。"""
+    events = [json.loads(line) for line in body.split("\n") if line.strip()]
+    payload = events[1:]
+    turn_numbers = [
+        int((event.get("data") or {}).get("turn"))
+        for event in payload
+        if event.get("event") == "turn/start" and isinstance((event.get("data") or {}).get("turn"), int)
+    ]
+    anchor_turn = int(turn) if turn is not None else (turn_numbers[-1] if turn_numbers else 1)
+    window = max(0, min(int(window), MAX_RECALL_WINDOW))
+    low, high = max(1, anchor_turn - window), anchor_turn + window
+
+    lines: List[str] = []
+    current = 0
+    first_seq: Optional[int] = None
+    last_seq: Optional[int] = None
+    for event in payload:
+        data = event.get("data") or {}
+        name = str(event.get("event"))
+        if name == "turn/start" and isinstance(data.get("turn"), int):
+            current = int(data["turn"])
+        if current and not (low <= current <= high):
+            continue
+        seq = event.get("seq")
+        if isinstance(seq, int):
+            first_seq = seq if first_seq is None else first_seq
+            last_seq = seq
+        if name == "turn/start":
+            lines.append("## turn %s" % data.get("turn"))
+        elif name == "turn/end":
+            lines.append("## turn %s end (%s)" % (data.get("turn"), (data.get("reason") or {}).get("kind")))
+        elif name == "step/start":
+            lines.append("-- step %s" % data.get("step"))
+        elif name == "user/message":
+            lines.append("[user] %s" % _trim(_clean(_blocks_text(data.get("content"))), max_chars))
+        elif name == "assistant/message":
+            usage = data.get("usage") or {}
+            total = 0
+            if isinstance(usage, dict):
+                total = int(usage.get("inputTokens") or 0) + int(usage.get("outputTokens") or 0)
+            suffix = " (%d tok)" % total if total else ""
+            lines.append(
+                "[assistant] %s%s" % (_trim(_clean(_blocks_text(data.get("content"))), max_chars), suffix)
+            )
+        elif name == "tool/call":
+            lines.append("[tool:%s] %s" % (data.get("name"), _trim(str(data.get("arguments") or ""), 400)))
+        elif name == "tool/result":
+            message = data.get("message") or {}
+            mark = " err" if message.get("isError") else ""
+            lines.append("[result%s] %s" % (mark, _trim(_clean(_blocks_text(message.get("content"))), 400)))
+        elif name == "assistant/attempt":
+            lines.append("[retry]")
+
+    truncated = False
+    if len(lines) > MAX_TIMELINE_LINES:
+        lines = lines[:MAX_TIMELINE_LINES]
+        truncated = True
+
+    pointer = (
+        "%s#seq%d-%d" % (row.get("path"), first_seq, last_seq)
+        if first_seq is not None and last_seq is not None
+        else "%s#turn%d-%d" % (row.get("path"), low, high)
+    )
+    return {
+        "sid": sid,
+        "title": row.get("title"),
+        "mode": "raw",
+        "turn": anchor_turn,
+        "window": window,
+        "turns": {
+            "count": len(turn_numbers),
+            "first": turn_numbers[0] if turn_numbers else None,
+            "last": turn_numbers[-1] if turn_numbers else None,
+        },
+        "pointer": pointer,
+        "lines": len(lines),
+        "truncated": truncated,
+        "text": "\n".join(lines) if lines else "（该窗口内没有可显示的事件）",
+    }
+
+
 def recall(
     repo: Path,
     sid: str,
@@ -155,10 +266,11 @@ def recall(
     row = next((item for item in load_index(repo) if item.get("sid") == sid), None)
     if row is None:
         raise ValueError("索引里找不到 sid：%s（先 memsync pull？）" % sid)
+    body = _read_body(repo, row)
     if str(row.get("mode")) == "raw":
-        raise ValueError("该会话是 raw 事件流，不适合按 turn 抽取；请直接解密读取文件")
+        return _raw_timeline(row, body, sid, turn, window, max_chars)
 
-    records = [json.loads(line) for line in _read_body(repo, row).split("\n") if line.strip()]
+    records = [json.loads(line) for line in body.split("\n") if line.strip()]
     header, payload = records[0], records[1:]
     user_turns = sorted({int(r.get("turn") or 0) for r in payload if r.get("role") == "user"})
     if turn is None:

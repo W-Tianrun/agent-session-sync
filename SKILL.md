@@ -12,6 +12,7 @@ description: Export, redact, encrypt and sync agent session transcripts to a pri
 - 用户说「同步这个会话」「上传会话」「把这次讨论存一下」
 - 用户说「上次那个问题怎么解决的」「在另一台机器上我们怎么弄的」
 - 需要把某个应用的会话交给别的 Agent 继续用
+- 用户说「连完整日志一起传」「把 raw 也存了」→ 导出时用 `raw`（默认是 `surface`）
 
 ## 核心概念
 
@@ -48,6 +49,8 @@ memsync hook pre-commit                 # 钩子入口（手动调用）
 
 DSH：`install.ps1 -InstallMcpBundle` 生成带真实路径的 `mcp-bundle` patch，装进 profile 后工具名是 `mcp__memsync__memory_search` 这种。
 其他 Agent：在各自的 MCP 配置里加一条 stdio server，命令为 `python <tool>/mcp_server.py`。
+
+raw 会话的 `memory_recall` 返回「每步一行」的时间线（turn/step/用户输入/工具/结果/重试），不会把事件流原样吐出来；指针是 `#seqN-M`。
 
 写操作（push）刻意**不**暴露给 MCP：上传永远是显式的人工动作。
 
